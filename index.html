@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0f24">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Squad Auction</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+
+  :root {
+    --a: #38e2ff;          /* team A accent */
+    --a-soft: rgba(56, 226, 255, .16);
+    --b: #ff5fa2;          /* team B accent */
+    --b-soft: rgba(255, 95, 162, .16);
+    --ink: #f2f5ff;
+    --muted: rgba(242, 245, 255, .55);
+    --faint: rgba(242, 245, 255, .32);
+    --line: rgba(255, 255, 255, .14);
+    --glass: rgba(255, 255, 255, .07);
+    --glass-2: rgba(255, 255, 255, .11);
+    --danger: #ff6b6b;
+    --ok: #57e39b;
+    --r: 20px;
+  }
+
+  html, body { height: 100%; }
+
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: var(--ink);
+    background: #070b1a;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  /* colour blobs behind the frosted glass */
+  .bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: #070b1a; }
+  .bg::before, .bg::after,
+  .bg i {
+    content: ""; position: absolute; border-radius: 50%; filter: blur(70px); opacity: .5;
+  }
+  .bg::before { width: 62vw; height: 62vw; background: #1b6bff; top: -18vw; left: -14vw; }
+  .bg::after  { width: 58vw; height: 58vw; background: #ff2e88; bottom: -20vw; right: -16vw; }
+  .bg i       { width: 46vw; height: 46vw; background: #00e0b8; top: 42%; left: 46%; opacity: .28; }
+
+  .wrap {
+    max-width: 620px;
+    margin: 0 auto;
+    padding: max(14px, env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom));
+  }
+
+  .glass {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    backdrop-filter: blur(20px) saturate(150%);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    box-shadow: 0 10px 34px rgba(0, 0, 0, .34);
+  }
+
+  /* ---------- header ---------- */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 14px 16px; margin-bottom: 12px;
+  }
+  .title { font-size: 17px; font-weight: 700; letter-spacing: .2px; line-height: 1.15; }
+  .title span { display: block; font-size: 11px; font-weight: 500; color: var(--muted); letter-spacing: .6px; text-transform: uppercase; margin-top: 3px; }
+
+  button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+
+  .btn {
+    border: 1px solid var(--line); background: var(--glass-2);
+    border-radius: 999px; padding: 9px 15px; font-size: 13px; font-weight: 600;
+    transition: transform .12s ease, background .2s ease, opacity .2s ease;
+  }
+  .btn:active { transform: scale(.95); }
+  .btn-reset { color: #ffb4b4; border-color: rgba(255, 107, 107, .35); background: rgba(255, 107, 107, .12); }
+
+  /* ---------- budget cards ---------- */
+  .teams { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .team { padding: 13px 14px; position: relative; overflow: hidden; }
+  .team::after { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; }
+  .team.a::after { background: linear-gradient(90deg, var(--a), transparent); }
+  .team.b::after { background: linear-gradient(90deg, var(--b), transparent); }
+
+  .team-name {
+    width: 100%; border: 0; background: transparent; color: var(--ink);
+    font: 600 14px/1.2 inherit; padding: 0 0 8px; outline: none;
+    text-overflow: ellipsis;
+  }
+  .team.a .team-name { color: var(--a); }
+  .team.b .team-name { color: var(--b); }
+  .team-name:focus { border-bottom: 1px dashed var(--line); }
+
+  .budget { font-size: 24px; font-weight: 700; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+  .budget.low { color: #ffcf6b; }
+  .budget.out { color: var(--danger); }
+  .sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+  .bar { height: 5px; border-radius: 99px; background: rgba(255,255,255,.1); margin-top: 10px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; border-radius: 99px; transition: width .35s ease; }
+  .team.a .bar > i { background: var(--a); }
+  .team.b .bar > i { background: var(--b); }
+
+  /* ---------- tabs ---------- */
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 12px; }
+  .tab {
+    border: 0; background: transparent; border-radius: 15px; padding: 10px 6px;
+    font-size: 13px; font-weight: 600; color: var(--muted); transition: all .2s ease;
+  }
+  .tab.on { background: var(--glass-2); color: var(--ink); box-shadow: 0 2px 12px rgba(0,0,0,.25); }
+
+  .view { display: none; }
+  .view.on { display: block; animation: fade .25s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+  /* ---------- form ---------- */
+  .card { padding: 16px; margin-bottom: 12px; }
+  .card h2 { margin: 0 0 14px; font-size: 13px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); }
+
+  label.f { display: block; margin-bottom: 14px; }
+  label.f > span { display: block; font-size: 11px; color: var(--muted); margin-bottom: 6px; letter-spacing: .4px; }
+
+  input[type="text"], input[type="number"] {
+    width: 100%; padding: 12px 14px; font: 500 15px inherit; color: var(--ink);
+    background: rgba(255,255,255,.06); border: 1px solid var(--line);
+    border-radius: 14px; outline: none; transition: border-color .2s ease, background .2s ease;
+  }
+  input::placeholder { color: var(--faint); }
+  input:focus { border-color: rgba(255,255,255,.4); background: rgba(255,255,255,.1); }
+  input[type="number"] { font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+  .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .chip {
+    border: 1px solid var(--line); background: rgba(255,255,255,.05);
+    border-radius: 12px; padding: 11px 10px; font-size: 13px; font-weight: 600;
+    display: flex; align-items: center; justify-content: center; gap: 6px; transition: all .18s ease;
+  }
+  .chip small { font-size: 10px; font-weight: 600; color: var(--faint); }
+  .chip:active { transform: scale(.95); }
+  .chip.on { background: var(--glass-2); border-color: rgba(255,255,255,.45); }
+  .chip.full { opacity: .32; }
+  .chip[disabled] { cursor: not-allowed; }
+
+  div.f { margin-bottom: 16px; }
+  .side { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .side .chip { justify-content: center; padding: 12px 8px; }
+  .side .chip.on.a { background: var(--a-soft); border-color: var(--a); color: var(--a); }
+  .side .chip.on.b { background: var(--b-soft); border-color: var(--b); color: var(--b); }
+
+  .submit {
+    width: 100%; margin-top: 4px; padding: 15px; border: 0; border-radius: 16px;
+    font-size: 15px; font-weight: 700; color: #05132a;
+    background: linear-gradient(135deg, #8ef2ff, #b9c6ff);
+    transition: transform .12s ease, opacity .2s ease;
+  }
+  .submit:active { transform: scale(.98); }
+  .submit[disabled] { opacity: .4; }
+
+  /* ---------- log ---------- */
+  .log { list-style: none; margin: 0; padding: 0; }
+  .log li {
+    display: flex; align-items: center; gap: 10px; padding: 10px 0;
+    border-top: 1px solid rgba(255,255,255,.07); font-size: 13px;
+  }
+  .log li:first-child { border-top: 0; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; }
+  .dot.a { background: var(--a); } .dot.b { background: var(--b); }
+  .log .nm { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .log .pos { font-size: 10px; color: var(--faint); border: 1px solid var(--line); border-radius: 6px; padding: 2px 5px; }
+  .log .fee { font-variant-numeric: tabular-nums; color: var(--muted); }
+
+  .empty { text-align: center; color: var(--faint); font-size: 13px; padding: 18px 0; }
+
+  /* ---------- squads ---------- */
+  .group { margin-bottom: 14px; }
+  .group h3 {
+    margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .8px;
+    text-transform: uppercase; color: var(--muted);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .group h3 em { font-style: normal; color: var(--faint); font-size: 10px; }
+  .slots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  .slot {
+    border: 1px solid var(--line); background: rgba(255,255,255,.05);
+    border-radius: 14px; padding: 11px 12px; min-height: 62px;
+    display: flex; flex-direction: column; justify-content: center; position: relative;
+  }
+  .slot.empty { border-style: dashed; border-color: rgba(255,255,255,.13); background: rgba(255,255,255,.02); }
+  .slot .nm { font-size: 14px; font-weight: 600; padding-right: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slot .fee { font-size: 12px; color: var(--muted); margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .slot .ph { font-size: 12px; color: var(--faint); }
+  .slot .x {
+    position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; line-height: 1;
+    border: 0; background: transparent; color: var(--faint); font-size: 16px; border-radius: 8px;
+  }
+  .slot .x:active { background: rgba(255,107,107,.2); color: var(--danger); }
+
+  .squad-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
+  .squad-head strong { font-size: 15px; }
+  .squad-head.a strong { color: var(--a); }
+  .squad-head.b strong { color: var(--b); }
+  .squad-head span { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* ---------- toast + modal ---------- */
+  .toast {
+    position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom));
+    transform: translate(-50%, 20px); z-index: 60;
+    padding: 12px 18px; border-radius: 14px; font-size: 13px; font-weight: 600;
+    max-width: min(90vw, 420px); text-align: center;
+    background: rgba(20, 26, 48, .82);
+    -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+    border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.45);
+    opacity: 0; pointer-events: none; transition: opacity .22s ease, transform .22s ease;
+  }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+  .toast.err { color: #ffc0c0; border-color: rgba(255,107,107,.4); }
+  .toast.ok { color: #b8ffd9; border-color: rgba(87,227,155,.35); }
+
+  .scrim {
+    position: fixed; inset: 0; z-index: 70; display: none;
+    align-items: center; justify-content: center; padding: 22px;
+    background: rgba(5, 8, 20, .6);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  }
+  .scrim.on { display: flex; }
+  .modal { width: 100%; max-width: 340px; padding: 22px; text-align: center; }
+  .modal h3 { margin: 0 0 8px; font-size: 17px; }
+  .modal p { margin: 0 0 20px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .modal .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .modal .row .btn { padding: 12px; }
+  .btn-danger { background: rgba(255,107,107,.9); border-color: transparent; color: #2a0505; }
+
+  @media (max-width: 360px) {
+    .budget { font-size: 21px; }
+    .slots { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="bg"><i></i></div>
+
+<div class="wrap">
+
+  <header class="glass">
+    <div class="title">Squad Auction<span>€100M each &middot; 10 players</span></div>
+    <button class="btn btn-reset" id="resetBtn">Reset</button>
+  </header>
+
+  <section class="teams">
+    <div class="team glass a">
+      <input class="team-name" id="nameA" maxlength="16" spellcheck="false" aria-label="Team A name">
+      <div class="budget" id="budgetA">€100M</div>
+      <div class="sub" id="subA">0/10 signed</div>
+      <div class="bar"><i id="barA" style="width:0%"></i></div>
+    </div>
+    <div class="team glass b">
+      <input class="team-name" id="nameB" maxlength="16" spellcheck="false" aria-label="Team B name">
+      <div class="budget" id="budgetB">€100M</div>
+      <div class="sub" id="subB">0/10 signed</div>
+      <div class="bar"><i id="barB" style="width:0%"></i></div>
+    </div>
+  </section>
+
+  <nav class="tabs glass">
+    <button class="tab on" data-view="bid">Sign player</button>
+    <button class="tab" data-view="squads">Squads</button>
+  </nav>
+
+  <!-- ============ SIGN PLAYER ============ -->
+  <div class="view on" id="view-bid">
+
+    <form class="card glass" id="signForm" autocomplete="off" novalidate>
+      <h2>Won the bid</h2>
+
+      <label class="f">
+        <span>Player name</span>
+        <input type="text" id="fName" placeholder="e.g. Mbappé" maxlength="28">
+      </label>
+
+      <label class="f">
+        <span>Fee paid (€ millions)</span>
+        <input type="number" id="fFee" placeholder="e.g. 24.5" min="0" step="any" inputmode="decimal">
+      </label>
+
+      <div class="f">
+        <span style="display:block;font-size:11px;color:var(--muted);margin-bottom:6px;letter-spacing:.4px">Position</span>
+        <div class="chips" id="posChips"></div>
+      </div>
+
+      <div class="f">
+        <span style="display:block;font-size:11px;color:var(--muted);margin-bottom:6px;letter-spacing:.4px">Signed by</span>
+        <div class="side" id="sideChips"></div>
+      </div>
+
+      <button class="submit" type="submit" id="submitBtn">Add to squad</button>
+    </form>
+
+    <div class="card glass">
+      <h2>Latest signings</h2>
+      <ul class="log" id="logList"></ul>
+    </div>
+  </div>
+
+  <!-- ============ SQUADS ============ -->
+  <div class="view" id="view-squads">
+    <nav class="tabs glass" style="margin-bottom:12px">
+      <button class="tab on" data-squad="0" id="sqTabA">Team A</button>
+      <button class="tab" data-squad="1" id="sqTabB">Team B</button>
+    </nav>
+    <div class="card glass" id="squadCard"></div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="scrim" id="scrim">
+  <div class="modal glass">
+    <h3 id="mTitle">Are you sure?</h3>
+    <p id="mText"></p>
+    <div class="row">
+      <button class="btn" id="mNo">Cancel</button>
+      <button class="btn btn-danger" id="mYes">Confirm</button>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+
+  /* ---------------- config ---------------- */
+  var BUDGET = 100000;              // stored in thousands -> 100000 = €100M
+  var STORE  = "squad-auction-v1";
+  var POSITIONS = [
+    { key: "GK",  label: "GK",   full: "Goalkeepers",        slots: 2 },
+    { key: "CB",  label: "CB",   full: "Centre backs",       slots: 2 },
+    { key: "CM",  label: "CM",   full: "Midfielders",        slots: 2 },
+    { key: "ATT", label: "ST/W", full: "Strikers / wingers", slots: 2 },
+    { key: "SUB", label: "SUB",  full: "Substitutes",        slots: 2 }
+  ];
+  var SQUAD_SIZE = POSITIONS.reduce(function (n, p) { return n + p.slots; }, 0);
+
+  /* ---------------- state ---------------- */
+  var state = {
+    teams: [
+      { name: "Team A", players: [] },
+      { name: "Team B", players: [] }
+    ],
+    side: 0,      // which team the form signs for
+    pos: null,    // selected position key
+    squadTab: 0   // which squad is shown
+  };
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORE);
+      if (!raw) return;
+      var s = JSON.parse(raw);
+      if (!s || !Array.isArray(s.teams) || s.teams.length !== 2) return;
+      for (var i = 0; i < 2; i++) {
+        if (typeof s.teams[i].name === "string") state.teams[i].name = s.teams[i].name;
+        if (Array.isArray(s.teams[i].players)) state.teams[i].players = s.teams[i].players.filter(valid);
+      }
+      if (s.side === 0 || s.side === 1) state.side = s.side;
+      if (s.squadTab === 0 || s.squadTab === 1) state.squadTab = s.squadTab;
+    } catch (e) { /* corrupt or blocked storage -> start clean */ }
+  }
+  function valid(p) {
+    return p && typeof p.name === "string" && typeof p.fee === "number" &&
+           isFinite(p.fee) && p.fee >= 0 && posByKey(p.pos);
+  }
+  function save() {
+    try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {}
+  }
+
+  /* ---------------- helpers ---------------- */
+  function $(id) { return document.getElementById(id); }
+  function posByKey(k) {
+    for (var i = 0; i < POSITIONS.length; i++) if (POSITIONS[i].key === k) return POSITIONS[i];
+    return null;
+  }
+  function spent(t) {
+    return state.teams[t].players.reduce(function (n, p) { return n + p.fee; }, 0);
+  }
+  function left(t) { return BUDGET - spent(t); }
+  function inPos(t, key) {
+    return state.teams[t].players.filter(function (p) { return p.pos === key; });
+  }
+  function fmt(k) {
+    var m = k / 1000;
+    var s = m.toFixed(2).replace(/\.?0+$/, "");
+    return "€" + s + "M";
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  /* ---------------- toast ---------------- */
+  var toastT;
+  function toast(msg, kind) {
+    var el = $("toast");
+    el.textContent = msg;
+    el.className = "toast on" + (kind ? " " + kind : "");
+    clearTimeout(toastT);
+    toastT = setTimeout(function () { el.className = "toast" + (kind ? " " + kind : ""); }, 2300);
+  }
+
+  /* ---------------- confirm modal ---------------- */
+  var pending = null;
+  function ask(title, text, yes, cb) {
+    $("mTitle").textContent = title;
+    $("mText").textContent = text;
+    $("mYes").textContent = yes;
+    $("scrim").classList.add("on");
+    pending = cb;
+  }
+  function closeAsk() { $("scrim").classList.remove("on"); pending = null; }
+  $("mNo").onclick = closeAsk;
+  $("scrim").onclick = function (e) { if (e.target === $("scrim")) closeAsk(); };
+  $("mYes").onclick = function () { var cb = pending; closeAsk(); if (cb) cb(); };
+
+  /* ---------------- render ---------------- */
+  function renderTeams() {
+    ["A", "B"].forEach(function (L, t) {
+      var rem = left(t), n = state.teams[t].players.length;
+      var b = $("budget" + L);
+      b.textContent = fmt(rem);
+      b.className = "budget" + (rem <= 0 ? " out" : rem <= BUDGET * 0.15 ? " low" : "");
+      $("sub" + L).textContent = n + "/" + SQUAD_SIZE + " signed · " + fmt(spent(t)) + " spent";
+      $("bar" + L).style.width = Math.min(100, (spent(t) / BUDGET) * 100) + "%";
+      if ($("name" + L).value !== state.teams[t].name) $("name" + L).value = state.teams[t].name;
+      $("sqTab" + L).textContent = state.teams[t].name;
+    });
+  }
+
+  function renderChips() {
+    var t = state.side;
+
+    var ph = POSITIONS.map(function (p) {
+      var used = inPos(t, p.key).length;
+      var full = used >= p.slots;
+      return '<button type="button" class="chip' + (state.pos === p.key ? " on" : "") + (full ? " full" : "") +
+             '" data-pos="' + p.key + '"' + (full ? " disabled" : "") + ">" +
+             p.label + "<small>" + used + "/" + p.slots + "</small></button>";
+    }).join("");
+    $("posChips").innerHTML = ph;
+
+    var sh = [0, 1].map(function (i) {
+      var cls = i === 0 ? "a" : "b";
+      return '<button type="button" class="chip ' + cls + (state.side === i ? " on" : "") + '" data-side="' + i + '">' +
+             esc(state.teams[i].name) + "</button>";
+    }).join("");
+    $("sideChips").innerHTML = sh;
+  }
+
+  function renderLog() {
+    var all = [];
+    state.teams.forEach(function (tm, i) {
+      tm.players.forEach(function (p) { all.push({ p: p, t: i }); });
+    });
+    all.sort(function (x, y) { return (y.p.ts || 0) - (x.p.ts || 0); });
+    var top = all.slice(0, 6);
+    $("logList").innerHTML = top.length
+      ? top.map(function (r) {
+          return "<li><span class='dot " + (r.t === 0 ? "a" : "b") + "'></span>" +
+                 "<span class='nm'>" + esc(r.p.name) + "</span>" +
+                 "<span class='pos'>" + esc(posByKey(r.p.pos).label) + "</span>" +
+                 "<span class='fee'>" + fmt(r.p.fee) + "</span></li>";
+        }).join("")
+      : "<li class='empty' style='display:block'>No players signed yet.</li>";
+  }
+
+  function renderSquad() {
+    var t = state.squadTab, tm = state.teams[t], cls = t === 0 ? "a" : "b";
+    var head = "<div class='squad-head " + cls + "'><strong>" + esc(tm.name) + "</strong>" +
+               "<span>" + fmt(spent(t)) + " spent · " + fmt(left(t)) + " left</span></div>";
+
+    var body = POSITIONS.map(function (p) {
+      var list = inPos(t, p.key);
+      var slots = "";
+      for (var i = 0; i < p.slots; i++) {
+        var pl = list[i];
+        slots += pl
+          ? "<div class='slot'><div class='nm'>" + esc(pl.name) + "</div>" +
+            "<div class='fee'>" + fmt(pl.fee) + "</div>" +
+            "<button class='x' data-del='" + esc(pl.id) + "' aria-label='Remove'>×</button></div>"
+          : "<div class='slot empty'><div class='ph'>Empty · " + p.label + "</div></div>";
+      }
+      return "<div class='group'><h3>" + p.full + "<em>" + list.length + "/" + p.slots + "</em></h3>" +
+             "<div class='slots'>" + slots + "</div></div>";
+    }).join("");
+
+    $("squadCard").innerHTML = head + body;
+
+    document.querySelectorAll("#sqTabA, #sqTabB").forEach(function (b) {
+      b.classList.toggle("on", Number(b.dataset.squad) === t);
+    });
+  }
+
+  function render() { renderTeams(); renderChips(); renderLog(); renderSquad(); save(); }
+
+  /* ---------------- actions ---------------- */
+  $("posChips").onclick = function (e) {
+    var b = e.target.closest("[data-pos]");
+    if (!b || b.disabled) return;
+    state.pos = state.pos === b.dataset.pos ? null : b.dataset.pos;
+    renderChips(); save();
+  };
+
+  $("sideChips").onclick = function (e) {
+    var b = e.target.closest("[data-side]");
+    if (!b) return;
+    state.side = Number(b.dataset.side);
+    var p = posByKey(state.pos);
+    if (p && inPos(state.side, p.key).length >= p.slots) state.pos = null;   // slot full for the new team
+    renderChips(); save();
+  };
+
+  $("signForm").onsubmit = function (e) {
+    e.preventDefault();
+    var t = state.side;
+    var name = $("fName").value.trim();
+    var feeRaw = $("fFee").value.trim();
+    var p = posByKey(state.pos);
+
+    if (!name) { return toast("Enter the player's name.", "err"); }
+    if (!p) { return toast("Pick a position first.", "err"); }
+    if (feeRaw === "") { return toast("Enter the fee that was paid.", "err"); }
+
+    var fee = Math.round(parseFloat(feeRaw) * 1000);
+    if (!isFinite(fee) || fee < 0) { return toast("That fee isn't a valid number.", "err"); }
+
+    if (state.teams[t].players.length >= SQUAD_SIZE) {
+      return toast(state.teams[t].name + " already has a full squad.", "err");
+    }
+    if (inPos(t, p.key).length >= p.slots) {
+      return toast(state.teams[t].name + " already has " + p.slots + " " + p.full.toLowerCase() + ".", "err");
+    }
+    if (fee > left(t)) {
+      return toast(state.teams[t].name + " only has " + fmt(left(t)) + " left.", "err");
+    }
+
+    state.teams[t].players.push({
+      id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      name: name, fee: fee, pos: p.key, ts: Date.now()
+    });
+
+    $("fName").value = "";
+    $("fFee").value = "";
+    state.pos = null;
+    render();
+    toast(name + " → " + state.teams[t].name + " for " + fmt(fee), "ok");
+  };
+
+  $("squadCard").onclick = function (e) {
+    var b = e.target.closest("[data-del]");
+    if (!b) return;
+    var t = state.squadTab, id = b.dataset.del;
+    var pl = state.teams[t].players.filter(function (x) { return x.id === id; })[0];
+    if (!pl) return;
+    ask("Release " + pl.name + "?",
+        fmt(pl.fee) + " goes back into " + state.teams[t].name + "'s budget.",
+        "Release", function () {
+      state.teams[t].players = state.teams[t].players.filter(function (x) { return x.id !== id; });
+      render();
+      toast(pl.name + " released · " + fmt(pl.fee) + " refunded");
+    });
+  };
+
+  $("resetBtn").onclick = function () {
+    ask("Reset the game?", "Both squads are emptied and each team goes back to " + fmt(BUDGET) + ". This can't be undone.",
+        "Reset", function () {
+      state.teams[0].players = [];
+      state.teams[1].players = [];
+      state.pos = null;
+      $("fName").value = "";
+      $("fFee").value = "";
+      render();
+      toast("New game · " + fmt(BUDGET) + " each", "ok");
+    });
+  };
+
+  ["A", "B"].forEach(function (L, t) {
+    $("name" + L).oninput = function () {
+      state.teams[t].name = this.value.trim() || (t === 0 ? "Team A" : "Team B");
+      renderChips(); renderSquad();
+      $("sqTab" + L).textContent = state.teams[t].name;
+      save();
+    };
+    $("name" + L).onblur = function () { this.value = state.teams[t].name; };
+  });
+
+  document.querySelectorAll(".tab[data-view]").forEach(function (b) {
+    b.onclick = function () {
+      document.querySelectorAll(".tab[data-view]").forEach(function (x) { x.classList.remove("on"); });
+      b.classList.add("on");
+      document.querySelectorAll(".view").forEach(function (v) { v.classList.remove("on"); });
+      $("view-" + b.dataset.view).classList.add("on");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+  });
+
+  document.querySelectorAll(".tab[data-squad]").forEach(function (b) {
+    b.onclick = function () { state.squadTab = Number(b.dataset.squad); renderSquad(); save(); };
+  });
+
+  /* ---------------- go ---------------- */
+  load();
+  render();
+})();
+</script>
+</body>
+</html>
